@@ -28,6 +28,13 @@ page — download one file and run it (on Linux/macOS: `chmod +x` first). The
 sandbox backends are Linux-only; on macOS and Windows the agent runs with
 local tool execution (`--sandbox local`).
 
+To type `peregrine` in any folder, put the file on your `PATH`, or install
+from source, which does that for you:
+
+```sh
+cargo install --git https://github.com/somgcc/peregrine-agent peregrine
+```
+
 ## Quickstart
 
 ```sh
@@ -39,7 +46,7 @@ The mock provider needs no key and no network — it runs a full turn with a
 real tool call (`bash ls -la`) and answers from the result.
 
 ```sh
-# Interactive REPL (streaming, /exit to quit)
+# Terminal UI for the current folder (after installing: just `peregrine`)
 ./target/release/peregrine
 
 # NDJSON events on stdout (machine-readable, RPC-friendly)
@@ -63,7 +70,8 @@ ANTHROPIC_API_KEY=sk-ant-... \
 ## Architecture
 
 ```
-peregrine (CLI: interactive / --print / --json / web)
+peregrine (CLI: terminal UI / --repl / --print / --json / web)
+  └─ peregrine-tui    (terminal UI, optional: cargo feature `tui`)
   └─ peregrine-web    (local web console: token auth, SSE, approvals)
   └─ peregrine-tools  (built-in tools, definition-first, Ops trait)
   └─ peregrine-llm    (provider abstraction: OpenAI-compatible, Anthropic, mock)
@@ -185,6 +193,27 @@ retried up to five times with backoff, honoring `Retry-After`. Anthropic
 requests mark the system prompt, the tools and the latest messages as
 prompt-cache points; `usage.cache_read_tokens` says what that saved.
 
+### Terminal UI
+
+`peregrine` in a terminal opens it. The first time in a folder it asks
+whether you trust that folder; the agent does not start before you say yes.
+
+- **Panels:** the conversation, plus session limits, tool activity, changed
+  files and token usage. Windows under 92 columns show the conversation only.
+- **Approval:** without a sandbox, `bash`, `write` and `edit` show the exact
+  command or diff and wait for you: once, always for this tool, or refuse.
+  Under a sandbox they run without asking, as in the web console.
+- **Steering:** type while the agent works to redirect it; Esc stops it and
+  every process it started.
+- **Provider:** the first one with a key, Anthropic before OpenAI-compatible;
+  without a key it runs a canned demo. `PEREGRINE_PROVIDER` and
+  `PEREGRINE_MODEL` set your defaults.
+
+F1 lists the keys, `/` the commands, Ctrl+T switches between three color
+themes. The wheel scrolls; hold Shift (or press F2) to select text. Prefer
+plain lines? `peregrine --repl`. To build without the UI and its
+dependencies: `cargo build -p peregrine --no-default-features`.
+
 ### Web console
 
 `peregrine web` serves a local workbench (dsh-web-style, kept
@@ -226,8 +255,7 @@ CLI run.
   (as built)" for the full numbers and limits.
 - v0.2: sandbox (above) + web console (above; `ask` auto-resolves by
   sandbox presence, no human approval). Still open: compaction with a real local
-  tokenizer, `ratatui`/`crossterm` TUI (16 ms render coalescing),
-  MCP as an extension (not core).
+  tokenizer, MCP as an extension (not core).
 - Later: sub-agents, plan mode, multi-agent fleet (durable mail + worktrees,
   human-reviewed merge — no auto-merge).
 
