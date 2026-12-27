@@ -118,7 +118,9 @@ emit agent_end
   to the same file while different files mutate in parallel.
 - Events (`agent_start/end`, `turn_start/end`, `message_start/update/end`,
   `tool_execution_start/update/end`) are sent over a bounded `tokio::mpsc`
-  channel. The loop never awaits the renderer; backpressure by coalescing.
+  channel. Streaming deltas are dropped when the reader lags; structural
+  events are delivered (an eighth of the channel is reserved for them, and
+  the loop waits at most 5 s for a stuck reader).
 
 ## Providers (borrowed from Pi, without the sprawl)
 
@@ -160,7 +162,8 @@ tighten, never loosen. Every phase must have a concrete enforcement hook.
 Budgets (fail closed): `max_turns`, `max_tool_calls_per_session`
 (default 100), turn timeout (default 600 s), stream idle timeout between
 provider events (default 120 s; `0` disables), loop detection (identical
-tool+args cycle ≥ 3 in a window of 10 → deny), cost/token budget hooks
+tool+args ≥ 3 in a window of 10 with nothing new tried in between → deny),
+cost/token budget hooks
 (unpriced model is never priced at $0 — unknown cost asks, never passes).
 `ask` in non-interactive mode is a deny. Permission policy hook
 (`before_tool_call` → allow/deny/ask) exists from day one — no

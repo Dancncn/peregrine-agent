@@ -110,13 +110,14 @@ Key properties, all tested:
   `allow < ask < deny`; budgets fail closed (`max_turns`, `max_tool_calls_per_session`
   default 100, turn timeout default 600 s, stream idle timeout default 120 s
   between provider events, loop detection: identical
-  tool+args ≥ 3 in a window of 10 → deny). `ask` in non-interactive mode is
+  tool+args ≥ 3 in a window of 10, with nothing new tried in between → deny). `ask` in non-interactive mode is
   a deny. The `before_tool_call` hook is the only permission gate, and it
   exists from day one — there is no "trust the terminal user" default for
   unattended use.
-- **Events over a bounded channel.** The loop never awaits the renderer;
-  backpressure is by coalescing (update events drop first; drops are counted
-  in the run outcome).
+- **Events over a bounded channel.** Streaming text is dropped (and
+  counted) when a reader lags, so rendering never slows the loop. Start and
+  end events are delivered: they have reserved room, and the loop waits up
+  to 5 s for a reader that is stuck.
 - **Sessions are an append-only JSONL event log** (one file per session,
   `<timestamp>_<session_id>.jsonl`, header line first). Resume is reload +
   replay; the system prompt and tool loadout live in the transcript as
@@ -127,7 +128,7 @@ Key properties, all tested:
 
 | Tool | Parameters | Notes |
 |---|---|---|
-| `read` | `{path, offset?, limit?}` | Line-based offset/limit, 1 MB cap |
+| `read` | `{path, offset?, limit?}` | Line-based offset/limit; 2000 lines by default, with a note where to continue; 1 MB cap |
 | `write` | `{path, content}` | Creates parent dirs, whole-file overwrite |
 | `edit` | `{path, edits: [{old_text, new_text}]}` | Non-empty `old_text` matched against the original file; must be unique and non-overlapping; shared logic across `LocalOps`/`SandboxOps`; returns a compact multi-hunk unified diff; 1 MB cap enforced on input and result |
 | `bash` | `{command, timeout?}` | stdout+stderr merged, streamed; timeout kills the process group; output over 100 KB spills to a temp file |
@@ -178,6 +179,11 @@ format), not code. Auth resolution: explicit override → stored credential
 (`~/.config/peregrine/auth.json`, mode `0600`) → env (`OPENAI_API_KEY`,
 `ANTHROPIC_API_KEY`, `OPENAI_BASE_URL`). Usage comes from the provider
 response; there are no char-count token estimates.
+
+Rate limits and other passing failures (429, 5xx, dropped connections) are
+retried up to five times with backoff, honoring `Retry-After`. Anthropic
+requests mark the system prompt, the tools and the latest messages as
+prompt-cache points; `usage.cache_read_tokens` says what that saved.
 
 ### Web console
 
